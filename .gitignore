@@ -1,0 +1,16 @@
+# Dependencies and build output
+**/node_modules/
+**/dist/
+
+# Local secrets and environment configuration
+**/.env
+!**/.env.example
+
+# Local application storage and Git-like scratch data
+backend-main/.apnaGit/
+backend-main/.apnaGitRemote/
+backend-main/.apnaGitRemote/
+backend-main/.apnaGit/
+backend-main/rag_data/*.db
+backend-main/rag_data/*.db-shm
+backend-main/rag_data/*.db-wal

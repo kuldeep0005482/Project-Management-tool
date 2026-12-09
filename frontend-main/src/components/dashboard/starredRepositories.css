@@ -1,0 +1,58 @@
+.starred-container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.starred-container h2 {
+  margin-bottom: 1.5rem;
+  color: #24292e;
+}
+
+.starred-loading {
+  text-align: center;
+  padding: 3rem;
+  color: #586069;
+}
+
+.starred-empty {
+  text-align: center;
+  padding: 3rem;
+  color: #586069;
+  background-color: #f6f8fa;
+  border-radius: 8px;
+  border: 1px solid #e1e4e8;
+}
+
+.starred-empty p {
+  margin: 0.5rem 0;
+}
+
+.starred-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.starred-repo-card {
+  padding: 1.5rem;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+  background-color: white;
+  transition: box-shadow 0.2s;
+}
+
+.starred-repo-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.starred-repo-card h3 {
+  margin: 0 0 0.5rem 0;
+  color: #0366d6;
+  font-size: 1.25rem;
+}
+
+.starred-repo-card p {
+  margin: 0;
+  color: #586069;
+}

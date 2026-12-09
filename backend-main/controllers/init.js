@@ -10,9 +10,13 @@ async function initRepo() {
     await fs.mkdir(commitsPath, { recursive: true });
     await fs.writeFile(
       path.join(repoPath, "config.json"),
-      JSON.stringify({ bucket: process.env.S3_BUCKET })
+      JSON.stringify({ 
+        bucket: process.env.S3_BUCKET,
+        localStorage: process.env.LOCAL_STORAGE_PATH || path.join(process.cwd(), ".apnaGitRemote")
+      })
     );
     console.log("Repository initialised!");
+    console.log("Local storage configured at:", process.env.LOCAL_STORAGE_PATH || path.join(process.cwd(), ".apnaGitRemote"));
   } catch (err) {
     console.error("Error initialising repository", err);
   }

@@ -1,0 +1,53 @@
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  animation: rotate 1s linear infinite;
+}
+
+.sm { width: 16px; height: 16px; }
+.md { width: 24px; height: 24px; }
+.lg { width: 32px; height: 32px; }
+
+.track {
+  opacity: 0.2;
+}
+
+.indicator {
+  stroke-dashoffset: 0;
+  animation: dash 1.5s ease-in-out infinite;
+}
+
+@keyframes rotate {
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes dash {
+  0% { stroke-dashoffset: 0; stroke-dasharray: 1, 31.4; }
+  50% { stroke-dashoffset: -15.7; stroke-dasharray: 31.4, 31.4; }
+  100% { stroke-dashoffset: -31.4; stroke-dasharray: 1, 31.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+  .indicator {
+    animation: none;
+    stroke-dasharray: 31.4 31.4;
+    stroke-dashoffset: -15.7;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

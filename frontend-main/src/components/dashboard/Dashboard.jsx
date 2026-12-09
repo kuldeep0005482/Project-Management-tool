@@ -14,23 +14,28 @@ const Dashboard = () => {
     const fetchRepositories = async () => {
       try {
         const response = await fetch(
-          `http://localhost:3002/repo/user/${userId}`
+          `http://localhost:3000/repo/user/${userId}`
         );
         const data = await response.json();
-        setRepositories(data.repositories);
+        if (data.repositories) {
+          setRepositories(data.repositories);
+        } else {
+          setRepositories([]);
+        }
       } catch (err) {
-        console.error("Error while fecthing repositories: ", err);
+        console.error("Error while fetching repositories: ", err);
+        setRepositories([]);
       }
     };
 
     const fetchSuggestedRepositories = async () => {
       try {
-        const response = await fetch(`http://localhost:3002/repo/all`);
+        const response = await fetch(`http://localhost:3000/repo/all`);
         const data = await response.json();
-        setSuggestedRepositories(data);
-        console.log(suggestedRepositories);
+        setSuggestedRepositories(Array.isArray(data) ? data : (data.repositories || []));
       } catch (err) {
-        console.error("Error while fecthing repositories: ", err);
+        console.error("Error while fetching repositories: ", err);
+        setSuggestedRepositories([]);
       }
     };
 
