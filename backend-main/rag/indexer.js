@@ -14,6 +14,8 @@ async function indexRepo({ repoId, source, progressCallback }) {
   const storedEmbedModel = await store.getMeta("embedModel");
   const currentEmbedModel = cfg.embedModel;
   if (storedEmbedModel && storedEmbedModel !== currentEmbedModel) {
+    await store.close();
+    await source.cleanup();
     throw new Error(`Embed model mismatch: stored="${storedEmbedModel}", current="${currentEmbedModel}". Requires full reindex.`);
   }
 
@@ -60,21 +62,20 @@ async function indexRepo({ repoId, source, progressCallback }) {
         continue;
       }
 
-      // Generate embeddings for chunks (with graceful fallback)
-      let embeddings = [];
-      try {
-        const embedTexts = validChunks.map(c => c.embedText);
-        embeddings = await embed(embedTexts, "passage");
-      } catch (err) {
-        console.warn(`Embedding failed for ${file.path}, storing without embeddings: ${err.message}`);
+      // Generate embeddings for chunks - fail if embeddings fail
+      const embedTexts = validChunks.map(c => c.embedText);
+      const embeddings = await embed(embedTexts, "passage");
+
+      if (embeddings.length !== validChunks.length) {
+        throw new Error(`Embedding count mismatch: expected ${validChunks.length}, got ${embeddings.length}`);
       }
 
       const chunksWithEmbeddings = validChunks.map((c, i) => ({
         ...c,
-        text: c.content,  // Map content to text for store
+        text: c.content,
         promptText: c.promptText || c.text || c.content,
         fileHash: file.hash,
-        embedding: embeddings[i] ? new Float32Array(embeddings[i]) : null,
+        embedding: new Float32Array(embeddings[i]),
       }));
 
       if (chunksWithEmbeddings.length > 0) {
@@ -145,6 +146,7 @@ async function reindexRepo({ repoId, source, progressCallback }) {
   await store.stmts.vacuum.run();
   // Reset metadata
   await store.setMeta("embedModel", "");
+  await store.close();
   return indexRepo({ repoId, source, progressCallback });
 }
 

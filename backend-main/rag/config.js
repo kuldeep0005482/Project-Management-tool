@@ -14,7 +14,6 @@ function loadConfig() {
     "NEMOTRON_LLM_MODEL",
     "NEMOTRON_FAST_MODEL",
     "NEMOTRON_EMBED_MODEL",
-    "NEMOTRON_RERANK_MODEL",
     "RAG_DATA_DIR",
     "RAG_MAX_FILE_BYTES",
   ];
@@ -41,7 +40,7 @@ function loadConfig() {
     llmModel: process.env.NEMOTRON_LLM_MODEL,
     fastModel: process.env.NEMOTRON_FAST_MODEL,
     embedModel: process.env.NEMOTRON_EMBED_MODEL,
-    rerankModel: process.env.NEMOTRON_RERANK_MODEL,
+    rerankModel: process.env.NEMOTRON_RERANK_MODEL || "",
     rerankUrl: process.env.NEMOTRON_RERANK_URL || "",
     ragDataDir: process.env.RAG_DATA_DIR,
     maxFileBytes,
@@ -61,4 +60,13 @@ function resetConfigForTesting() {
   validationError = null;
 }
 
-module.exports = { loadConfig: getConfig, resetConfigForTesting };
+function isRagConfigured() {
+  try {
+    loadConfig();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { loadConfig: getConfig, resetConfigForTesting, isRagConfigured };

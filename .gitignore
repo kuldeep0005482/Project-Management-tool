@@ -1,16 +1,56 @@
-# Dependencies and build output
-**/node_modules/
-**/dist/
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
 
-# Local secrets and environment configuration
-**/.env
-!**/.env.example
+# Environment files
+.env
+.env.*
+!.env.example
 
-# Local application storage and Git-like scratch data
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# IDE and OS files
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.iml
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Database files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# RAG data
+rag_data/
+backend-main/rag_data/
 backend-main/.apnaGit/
 backend-main/.apnaGitRemote/
-backend-main/.apnaGitRemote/
-backend-main/.apnaGit/
-backend-main/rag_data/*.db
-backend-main/rag_data/*.db-shm
-backend-main/rag_data/*.db-wal
+
+# Commit tracking
+commit.json
+
+# Misc
+*.local
+.vercel
+.netlify

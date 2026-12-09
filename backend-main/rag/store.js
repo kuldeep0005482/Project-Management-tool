@@ -69,6 +69,8 @@ class RepoStore {
     const cfg = loadConfig();
     this.dbPath = path.join(cfg.ragDataDir, `${repoId}.db`);
     this.db = null;
+    this._embeddingCache = null;
+    this._cacheValid = false;
   }
 
   async open() {
@@ -92,7 +94,7 @@ class RepoStore {
       deleteChunksFtsByPath: this.db.prepare(`DELETE FROM chunks_fts WHERE path = ?`),
       getChunk: this.db.prepare(`SELECT * FROM chunks WHERE id = ?`),
       getChunksByPath: this.db.prepare(`SELECT * FROM chunks WHERE path = ? ORDER BY start_line`),
-      allEmbeddings: this.db.prepare(`SELECT id, path, start_line, end_line, symbol, embedding FROM chunks WHERE embedding IS NOT NULL`),
+      allEmbeddings: this.db.prepare(`SELECT id, path, start_line, end_line, symbol, lang, text, prompt_text, embedding FROM chunks WHERE embedding IS NOT NULL`),
       bm25Search: this.db.prepare(`
         SELECT c.id, c.path, c.start_line, c.end_line, c.symbol, c.lang, c.text, c.prompt_text,
                bm25(chunks_fts_fts) AS bm25_score
@@ -124,15 +126,15 @@ class RepoStore {
       vacuum: this.db.prepare(`VACUUM`),
     };
 
-    // Transaction for bulk operations
     this.txInsertChunks = this.db.transaction((chunks) => {
       for (const c of chunks) {
-        console.log(`[store] Upserting chunk: ${c.path}:${c.startLine}-${c.endLine}`);
+        const embeddingBuffer = c.embedding
+          ? Buffer.from(c.embedding.buffer, c.embedding.byteOffset, c.embedding.byteLength)
+          : null;
         const info = this.stmts.upsertChunk.run(
-          c.path, c.startLine, c.endLine, c.symbol, c.lang,
-          c.fileHash, c.text, c.promptText, c.embedding ? Buffer.from(c.embedding) : null
+          c.path, c.start_line, c.end_line, c.symbol, c.lang,
+          c.file_hash, c.text, c.prompt_text, embeddingBuffer
         );
-        console.log(`[store] Upserted chunk, lastInsertRowid: ${info.lastInsertRowid}, changes: ${info.changes}`);
         const id = info.lastInsertRowid;
         this.stmts.upsertChunkFts.run(id, c.text, c.path, c.symbol || "");
       }
@@ -149,6 +151,8 @@ class RepoStore {
       this.db.close();
       this.db = null;
     }
+    this._embeddingCache = null;
+    this._cacheValid = false;
   }
 
   async upsertFile(filePath, fileHash, lineCount, summary = "") {
@@ -162,10 +166,12 @@ class RepoStore {
 
   async upsertChunks(chunks) {
     this.txInsertChunks(chunks);
+    this._cacheValid = false;
   }
 
   async deletePath(path) {
     this.txDeletePath(path);
+    this._cacheValid = false;
   }
 
   async getChunk(id) {
@@ -185,11 +191,29 @@ class RepoStore {
   }
 
   async allEmbeddings() {
-    return this.stmts.allEmbeddings.all();
+    if (this._cacheValid && this._embeddingCache) {
+      return this._embeddingCache;
+    }
+
+    const rows = this.stmts.allEmbeddings.all();
+    const results = rows.map(row => ({
+      ...row,
+      embedding: row.embedding
+        ? new Float32Array(row.embedding.buffer, row.embedding.byteOffset, row.embedding.byteLength / 4)
+        : null,
+    }));
+
+    this._embeddingCache = results;
+    this._cacheValid = true;
+    return results;
+  }
+
+  invalidateEmbeddingCache() {
+    this._cacheValid = false;
+    this._embeddingCache = null;
   }
 
   async bm25(query, k = 30) {
-    // Escape special FTS5 characters: ? * + - ( ) " : < > @
     const escaped = query
       .replace(/[?*+\-()":<>@]/g, ' ')
       .replace(/\s+/g, ' ')
@@ -197,7 +221,6 @@ class RepoStore {
     const terms = escaped
       .split(/\s+/)
       .filter(t => t.length > 0);
-    // Use OR operator for broader matching (any term matches)
     const queryStr = terms.map(t => `"${t.replace(/"/g, '""')}"`).join(" OR ");
     return this.stmts.bm25Search.all(queryStr, k);
   }

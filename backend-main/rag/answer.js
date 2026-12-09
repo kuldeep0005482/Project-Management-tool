@@ -1,30 +1,10 @@
 // rag/answer.js - builds prompt, streams answer, verifies citations
-const fs = require("fs").promises;
+const fs = require("fs");
 const path = require("path");
-const { chatStream } = require("./nvidiaClient");
-const { loadConfig } = require("./config");
+const { chatStream, isValidApiKey, loadConfig } = require("./nvidiaClient");
 
-const QA_PROMPT = `You are a precise code assistant. Answer the user's question using ONLY the provided context.
-
-## Rules
-1. Every factual claim MUST be cited as [path:start-end] using the line numbers printed in the context.
-2. If the context is insufficient, say what is missing.
-3. Do not hallucinate file names, line numbers, or code that doesn't appear in the context.
-4. Be concise but complete.
-4. Cite the EXACT line ranges from the context (e.g., [backend-main/controllers/userController.js:49-53]).
-
-## Context Format
-Each chunk shows:
-- Path and line range: \`// path:start-end\`
-- Code with line numbers: \`N| code\`
-
-## Example
-User: "How does login work?"
-Answer: "Login verifies credentials against MongoDB and returns a JWT. The controller uses bcrypt to compare passwords [backend-main/controllers/userController.js:72-75], then signs a JWT with the user's ID [backend-main/controllers/userController.js:77-80]."
-
----
-Now answer the user's question using the context below.
-`;
+const QA_PROMPT = fs.readFileSync(path.join(__dirname, "prompts", "qa.md"), "utf8");
+const DEBUG_PROMPT = fs.readFileSync(path.join(__dirname, "prompts", "debug.md"), "utf8");
 
 function escapeTemplateLiteral(str) {
   return str.replace(/\$\{/g, '\\${').replace(/`/g, '\\`');
@@ -69,7 +49,19 @@ function verifyCitations(answer, chunks) {
       const end = parseInt(match[3], 10);
       const key = `${citePath}:${start}-${end}`;
 
-      if (!chunkMap.has(key)) {
+      let valid = false;
+      for (const [chunkKey, chunk] of chunkMap) {
+        if (chunk.path === citePath) {
+          // Check if citation range overlaps with chunk range
+          const overlap = !(end < chunk.start_line || start > chunk.end_line);
+          if (overlap) {
+            valid = true;
+            break;
+          }
+        }
+      }
+
+      if (!valid) {
         issues.push(`Invalid citation: ${citePath}:${start}-${end} not found in context`);
       } else {
         citations.push({ path: citePath, start, end });
@@ -83,14 +75,19 @@ function verifyCitations(answer, chunks) {
   }
 }
 
-async function answerQuestion({ repoId, question, store, mode = "qa", stackTrace }) {
+async function answerQuestion({ repoId, question, store, mode = "qa", stackTrace, history, progressCallback }) {
   console.log("[answerQuestion] Starting");
   const cfg = loadConfig();
+
+  // Check if RAG is configured
+  if (!isValidApiKey(cfg.nvidiaApiKey)) {
+    throw new Error("RAG_NOT_CONFIGURED: NVIDIA_API_KEY not configured. Please set NVIDIA_API_KEY in environment variables.");
+  }
 
   // Retrieve context
   console.log("[answerQuestion] Retrieving context...");
   const { retrieve } = require("./retriever");
-  const { chunks, debug } = await retrieve({ repoId, question, store });
+  const { chunks, debug } = await retrieve({ repoId, question, store, progressCallback, history });
   console.log(`[answerQuestion] Retrieved ${chunks.length} chunks`);
 
   if (chunks.length === 0) {
@@ -107,14 +104,19 @@ async function answerQuestion({ repoId, question, store, mode = "qa", stackTrace
   let prompt;
   try {
     if (mode === "debug") {
-      console.log("[answerQuestion] Debug mode - building contextText");
-      const { stacktrace } = require("./stacktrace");
-      const frames = stackTrace ? stacktrace.parseStack(stackTrace) : [];
-      const mapped = frames.map(f => ({ ...f, mapped: false })); // Will be mapped in retriever if needed
-      console.log("[answerQuestion] Building contextText from chunks");
+      if (!stackTrace) {
+        throw new Error("stackTrace required for debug mode");
+      }
+      const { parseStack } = require("./stacktrace");
+      const frames = parseStack(stackTrace);
       const contextText = chunks.map(c => `// ${c.path}:${c.start_line}-${c.end_line}\n${escapeTemplateLiteral(c.prompt_text || c.text || "")}`).join("\n\n");
-      console.log("[answerQuestion] contextText built, length:", contextText.length);
-      prompt = `You are a senior engineer debugging a code error.\n\nSTACK TRACE:\n${stackTrace || "(none provided)"}\n\nCONTEXT:\n${contextText}\n\nOUTPUT FORMAT (exactly these sections):\n1. Symptom\n2. Root cause\n3. Exact location (path:start-end)\n4. Why it happens\n5. Fix (unified diff)\n6. How to verify (commands)\n7. Confidence (high|medium|low) and what would raise it\n\nCite lines as [path:start-end]. Only cite lines that appear in context.`;
+      prompt = `${DEBUG_PROMPT}
+
+STACK TRACE:
+${stackTrace}
+
+CONTEXT:
+${contextText}`;
     } else {
       prompt = buildPrompt(chunks, question);
     }
@@ -135,10 +137,12 @@ async function answerQuestion({ repoId, question, store, mode = "qa", stackTrace
         temperature: 0.2, 
         max_tokens: 2048, 
         thinking: mode === "debug",
-        chunks: chunks  // Pass chunks for local fallback
       }
     )) {
       fullAnswer += token;
+      if (progressCallback) {
+        progressCallback({ type: "token", token });
+      }
     }
   } catch (streamErr) {
     console.error("chatStream error:", streamErr);

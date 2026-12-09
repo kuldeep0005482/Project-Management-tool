@@ -2,9 +2,9 @@ const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
 const mongoose = require("mongoose");
-const bodyParser = require("body-parser");
-const http = require("http");
-const { Server } = require("socket.io");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+
 const mainRouter = require("./routes/main.router");
 
 const yargs = require("yargs");
@@ -55,7 +55,7 @@ yargs(hideBin(process.argv))
     "Revert to a specific commit",
     (yargs) => {
       yargs.positional("commitID", {
-        describe: "Comit ID to revert to",
+        describe: "Commit ID to revert to",
         type: "string",
       });
     },
@@ -63,54 +63,95 @@ yargs(hideBin(process.argv))
       revertRepo(argv.commitID);
     }
   )
+  .command("log", "Show commit history", {}, () => {
+    console.log("Log command not yet implemented");
+  })
+  .command("status", "Show repository status", {}, () => {
+    console.log("Status command not yet implemented");
+  })
   .demandCommand(1, "You need at least one command")
   .help().argv;
 
 function startServer() {
   const app = express();
-  const port = process.env.PORT || 3000;
+  const port = process.env.PORT || 3002;
 
-  app.use(bodyParser.json());
+  // Security middleware
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }));
+
+  // CORS configuration
+  const corsOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
+  app.use(cors({
+    origin: corsOrigin.split(",").map(o => o.trim()),
+    credentials: true,
+  }));
+
+  // Rate limiting
+  const globalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // limit each IP to 100 requests per windowMs
+    message: { error: { code: "RATE_LIMITED", message: "Too many requests, please try again later" } },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  app.use(globalLimiter);
+
+  // Stricter rate limiting for auth endpoints
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: { error: { code: "RATE_LIMITED", message: "Too many authentication attempts, please try again later" } },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  // Stricter rate limiting for RAG endpoints
+  const ragLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 20,
+    message: { error: { code: "RATE_LIMITED", message: "Too many RAG requests, please try again later" } },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
   app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
 
   const mongoURI = process.env.MONGODB_URI;
 
   mongoose
     .connect(mongoURI)
     .then(() => console.log("MongoDB connected!"))
-    .catch((err) => console.error("Unable to connect : ", err));
+    .catch((err) => console.error("Unable to connect:", err));
 
-  app.use(cors({ origin: "*" }));
+  // Health check endpoint (no rate limiting)
+  app.get("/health", (req, res) => {
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Apply auth limiter to auth routes
+  app.use("/signup", authLimiter);
+  app.use("/login", authLimiter);
+
+  // Apply RAG limiter to RAG routes
+  app.use("/rag", ragLimiter);
 
   app.use("/", mainRouter);
 
-  let user = "test";
-  const httpServer = http.createServer(app);
-  const io = new Server(httpServer, {
-    cors: {
-      origin: "*",
-      methods: ["GET", "POST"],
-    },
+  // Global error handler
+  app.use((err, req, res, next) => {
+    console.error("Unhandled error:", err);
+    res.status(500).json({ error: { code: "SERVER_ERROR", message: "Internal server error" } });
   });
 
-  io.on("connection", (socket) => {
-    socket.on("joinRoom", (userID) => {
-      user = userID;
-      console.log("=====");
-      console.log(user);
-      console.log("=====");
-      socket.join(userID);
-    });
+  // 404 handler
+  app.use((req, res) => {
+    res.status(404).json({ error: { code: "NOT_FOUND", message: "Endpoint not found" } });
   });
 
-  const db = mongoose.connection;
-
-  db.once("open", async () => {
-    console.log("CRUD operations called");
-    // CRUD operations
-  });
-
-  httpServer.listen(port, () => {
+  app.listen(port, () => {
     console.log(`Server is running on PORT ${port}`);
   });
 }
