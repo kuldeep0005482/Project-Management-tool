@@ -1,0 +1,46 @@
+{
+  "bugs": [
+    {
+      "id": "bug-1",
+      "file": "backend-main/controllers/userController.js",
+      "lines": [49, 53],
+      "description": "signup uses result.insertId instead of result.insertedId",
+      "question": "Why does signup return undefined userId?"
+    },
+    {
+      "id": "bug-2",
+      "file": "backend-main/controllers/userController.js",
+      "lines": [147],
+      "description": "findOneAndUpdate returns document directly in driver 6, so result.value is undefined",
+      "question": "Why does updateUserProfile fail to return the updated user?"
+    },
+    {
+      "id": "bug-3",
+      "file": "backend-main/controllers/userController.js",
+      "lines": [170],
+      "description": "deleteCount typo should be deletedCount",
+      "question": "Why does deleteUserProfile not correctly report deletion?"
+    },
+    {
+      "id": "bug-4",
+      "file": "backend-main/controllers/issueController.js",
+      "lines": [53],
+      "description": "missing await on findByIdAndDelete",
+      "question": "Why does deleteIssueById not work correctly?"
+    },
+    {
+      "id": "bug-5",
+      "file": "backend-main/routes/issue.router.js",
+      "lines": [6],
+      "description": "route has no :id param but controller reads req.params.id",
+      "question": "Why does createIssue not capture the repository ID?"
+    },
+    {
+      "id": "bug-6",
+      "file": "backend-main/config/aws-config.js",
+      "lines": [6],
+      "description": "hardcoded bucket name ignores process.env.S3_BUCKET",
+      "question": "Why does S3 bucket configuration not use environment variable?"
+    }
+  ]
+}
