@@ -189,7 +189,11 @@ async function retrieve({ repoId, question, store, progressCallback, history }) 
     })
   ).then(r => r.filter(Boolean));
 
-  return { chunks, debug: limitedChunks };
+  const debugChunks = limitedChunks.map(c => ({
+    ...c,
+    path: `${c.path}:${c.start_line}-${c.end_line}`,
+  }));
+  return { chunks, debug: debugChunks };
 }
 
 function isLocalMode(cfg) {

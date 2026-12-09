@@ -72,9 +72,11 @@ async function indexRepo({ repoId, source, progressCallback }) {
 
       const chunksWithEmbeddings = validChunks.map((c, i) => ({
         ...c,
+        start_line: c.startLine,
+        end_line: c.endLine,
         text: c.content,
-        promptText: c.promptText || c.text || c.content,
-        fileHash: file.hash,
+        prompt_text: c.promptText || c.text || c.content,
+        file_hash: file.hash,
         embedding: new Float32Array(embeddings[i]),
       }));
 

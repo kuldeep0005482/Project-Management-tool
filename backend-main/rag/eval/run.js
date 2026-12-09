@@ -51,7 +51,7 @@ async function main() {
         repoId,
         question: bug.question,
         store: await require("../store").createStore(repoId),
-        mode: "debug",
+        mode: "qa",
         stackTrace: "",
       });
 
@@ -79,6 +79,9 @@ async function main() {
       const goldEnd = goldMatch ? parseInt(goldMatch[3], 10) : 0;
       console.log(`[eval] Gold file: ${goldFile}, lines: ${goldStart}-${goldEnd}`);
       
+      // Normalize gold file path by removing backend-main/ prefix for comparison
+      const normalizedGoldFile = goldFile.replace(/^backend-main\//, '');
+      
       // Check if any retrieved chunk overlaps with gold file's line range
       let hit = false;
       for (const retrievedPath of retrievedPaths) {
@@ -94,8 +97,9 @@ async function main() {
         
         console.log(`[eval] Checking: ${retrievedFile}:${retrievedStart}-${retrievedEnd} vs gold ${goldFile}:${goldStart}-${goldEnd}`);
         
-        // Check if same file and line ranges overlap
-        if (retrievedFile === goldFile) {
+        // Check if same file and line ranges overlap (normalize paths for comparison)
+        const normalizedRetrievedFile = retrievedFile.replace(/^backend-main\//, '');
+        if (normalizedRetrievedFile === normalizedGoldFile) {
           const overlap = !(retrievedEnd < goldStart || retrievedStart > goldEnd);
           if (overlap) {
             console.log(`[eval] HIT: ${retrievedPath} overlaps with ${goldPath}`);

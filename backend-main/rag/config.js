@@ -69,4 +69,4 @@ function isRagConfigured() {
   }
 }
 
-module.exports = { loadConfig: getConfig, resetConfigForTesting, isRagConfigured };
+module.exports = { loadConfig, getConfig, resetConfigForTesting, isRagConfigured };
